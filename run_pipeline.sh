@@ -161,7 +161,15 @@ NOTIFY_ARGS=(
   "${PY_VENV%/}/bin/python" "${SCRIPT_HOME}/run_pipeline.py" "${ARGS[@]}"
 ) || {
   exit_code="$?"
-  "${SCRIPT_HOME:-.}/scripts/teams-notify.sh" pipeline-error --exitCode "$exit_code" "${NOTIFY_ARGS[@]}"
+  _log_file="${DROPZONE_DIR}/logs/pipeline_${ENV_NAME}_${RUN_ID}.log"
+  if [ -r "$_log_file" ]; then
+    error_details="\`\`\`pipeline_${ENV_NAME}_${RUN_ID}.log
+$(tail -n10 "$_log_file")
+\`\`\`"
+  else
+    error_details="run_pipeline.py stopped with status $exit_code."
+  fi
+  "${SCRIPT_HOME:-.}/scripts/teams-notify.sh" pipeline-error --exitCode "$exit_code" --errorDetails "$error_details" "${NOTIFY_ARGS[@]}"
   exit "${exit_code}"
 }
 

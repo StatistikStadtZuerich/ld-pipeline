@@ -56,6 +56,14 @@
           "value": "$targetEnv"
         }
       ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "$errorDetails",
+      "style": "default",
+      "fontType": "Monospace",
+      "size": "Default",
+      "separator": true
     }
   ],
   "msteams": {
