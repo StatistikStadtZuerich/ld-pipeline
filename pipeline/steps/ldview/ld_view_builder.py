@@ -28,11 +28,11 @@ class LdViewBuilder(Base):
             for view_dict in self._list_views(db_con):
                 if view_ids is not None and view_dict["id"] not in view_ids:
                     continue
-                view = self._create_view_from_dict(view_dict)
+                view = LdViewBuilder._create_view_from_dict(view_dict)
 
                 source_dict_list = self._list_sources_by_view_id(db_con, view.id)
                 sources = [
-                    self._create_source_from_dict(source_dict)
+                    LdViewBuilder._create_source_from_dict(source_dict)
                     for source_dict in source_dict_list
                 ]
 
@@ -81,7 +81,7 @@ class LdViewBuilder(Base):
                 )
                 for dimension_dict in dimension_dict_list:
                     view.dimensions.extend(
-                        self._create_dimensions_from_dimension_dict(
+                        LdViewBuilder._create_dimensions_from_dimension_dict(
                             dimension_dict,
                             sources,
                             skip_lookups=dimension_dict.get("skip_lookups", False)
@@ -107,7 +107,7 @@ class LdViewBuilder(Base):
                 )
                 for measurement_dict in measurement_dict_list:
                     view.dimensions.append(
-                        self._create_measurement_from_dimension_dict(
+                        LdViewBuilder._create_measurement_from_dimension_dict(
                             measurement_dict, sources
                         )
                     )
@@ -171,7 +171,7 @@ class LdViewBuilder(Base):
 
     def _list_sources_by_view_id(self, connection: DbConnection, view_id: str) -> list:
         """
-        return [
+        Example return value: [
             {"cube_id": "000610", "name": "Haushaltseinkommen 25%"},
             {"cube_id": "000609", "name": "Haushaltseinkommen 50%"}
         ]
@@ -180,7 +180,7 @@ class LdViewBuilder(Base):
 
     def _list_filters_by_view_id(self, connection: DbConnection, view_id: str) -> list:
         """
-        return [
+        Example return value: [
             {"termset": "KreiseZH", "dimension": "RAUM"},
             {"termset": "Jahr", "dimension": "ZEIT"},
             {"termset": "HYTLevel1", "dimension": "HTY", "view_id": view_id},
@@ -190,7 +190,7 @@ class LdViewBuilder(Base):
 
     def _list_dimensions_by_view_id(self, connection: DbConnection, view_id) -> list:
         """
-        return [
+        Example return value: [
             # HTY|HYTLEVEL1
             {"identifier": "HTY", "name": "Haushaltstyp", "description": "Haushaltstyp nach Haushaltstyp 1"}
         ]
@@ -199,7 +199,7 @@ class LdViewBuilder(Base):
 
     def _list_measurements_by_view_id(self, connection: DbConnection, view_id) -> list:
         """
-        return [
+        Example return value: [
             {"identifier": "HAE", "identifier_full": "HAE_GGH1400_STK1025", "cube_id": "000610", "name": "Haushaltsäquivalenzeinkommen / Steuerpflichtige Bevölkerung / 25%-Perzentil", "description": "Haushaltsäquivalenzeinkommen: Für die Berechnung wird die Haushaltsgrösse über die Äquivalenzskala ..."},
             {"identifier": "HAE", "identifier_full": "HAE_GGH1400_STK1050", "cube_id": "000609", "name": "Haushaltsäquivalenzeinkommen / Steuerpflichtige Bevölkerung / 50%-Perzentil", "description": "Haushaltsäquivalenzeinkommen: Für die Berechnung wird die Haushaltsgrösse über die Äquivalenzskala ..."}
         ]
@@ -208,7 +208,7 @@ class LdViewBuilder(Base):
 
     def _list_hierarchies_by_view_id(self, connection: DbConnection, view_id):
         """
-        return [
+        Example return value: [
             {"termset": "KreiseZH", "dimension": "RAUM"},
             {"termset": "QuartiereZH", "dimension": "RAUM"},
         ]
@@ -233,7 +233,8 @@ class LdViewBuilder(Base):
                 return {row["hierarchie_relation"] for row in cursor.fetchall()}
 
     ###### LOGIC ##########
-    def _create_view_from_dict(self, view_dict) -> View:
+    @staticmethod
+    def _create_view_from_dict(view_dict) -> View:
         view = View(
             id=view_dict["id"], include_datenstatus=view_dict["include_datenstatus"]
         )
@@ -261,13 +262,14 @@ class LdViewBuilder(Base):
         view.metadata = metadata
         return view
 
-    def _create_source_from_dict(self, source_dict) -> Source:
+    @staticmethod
+    def _create_source_from_dict(source_dict) -> Source:
         return Source(name=source_dict["name"], cube_id=source_dict["cube_id"])
 
     def _create_filter_from_dict(
         self, filter_dict: dict, dim_list: list
     ) -> tuple[Filter | None, LookupDimension | None]:
-        basic_dimension = next(
+        basic_dimension: BasicDimension | None = next(
             (d for d in dim_list if d.identifier == filter_dict["dimension"].upper()),
             None,
         )
@@ -293,8 +295,9 @@ class LdViewBuilder(Base):
         )
         return filter_value, filter_dimension
 
+    @staticmethod
     def _create_dimensions_from_dimension_dict(
-        self, dimension_dict, sources, skip_lookups=False
+        dimension_dict, sources, skip_lookups=False
     ) -> list:
         dimension = BasicDimension(
             identifier=dimension_dict["identifier"],
@@ -359,8 +362,20 @@ class LdViewBuilder(Base):
 
         return [dimension, dlang, dcode, dsort]
 
-    def _create_measurement_from_dimension_dict(self, measurement_dict, sources):
-        source = next(s for s in sources if s.cube_id == measurement_dict["cube_id"])
+    @staticmethod
+    def _create_measurement_from_dimension_dict(measurement_dict, sources):
+        source: Source | None = next(
+            (s for s in sources if s.cube_id == measurement_dict["cube_id"]),
+            None,
+        )
+        if source is None:
+            available_cube_ids = sorted(s.cube_id for s in sources)
+            raise ValueError(
+                "Measurement references cube_id "
+                f"{measurement_dict['cube_id']!r}, but no matching source exists. "
+                f"Measurement identifier_full={measurement_dict.get('identifier_full')!r}; "
+                f"available source cube_ids={available_cube_ids!r}"
+            )
 
         attribute = Attribute(
             name=measurement_dict["name"],
