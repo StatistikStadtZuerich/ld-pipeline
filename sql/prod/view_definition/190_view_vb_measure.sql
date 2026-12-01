@@ -102,7 +102,7 @@ SELECT
         NULLIF(C.STK, ''),
         NULLIF(C.BEB, '')
     ) AS identifier_full,
-    REPLACE(c.CubeIds,'CID_','') AS cube_id,
+    REPLACE(TRIM(cid.[value]), 'CID_', '') AS cube_id,
     CONCAT_WS(
         ' / ',
         K.Kennzahlname,
@@ -118,8 +118,12 @@ SELECT
         F3.Filterbeschreibung
             ) AS description
 FROM [dbo].[pipe_HDBCubeKZLookUp_prod] C
+CROSS APPLY STRING_SPLIT(C.CubeIds, ' ') AS cid
 LEFT JOIN [dbo].[pipe_HDBDatenobjekte_prod] D
     ON C.id = D.id
+JOIN [dbo].[view_vb_source] s
+    ON s.view_id = D.SASA_Job_Output_Id
+   AND s.cube_id = REPLACE(TRIM(cid.[value]), 'CID_', '')
 LEFT JOIN [dbo].[pipe_HDBKennzahlen_prod] K
     ON C.Kennzahl = K.KennzahlCode
 LEFT JOIN [dbo].[pipe_HDBFilter_prod] F1
