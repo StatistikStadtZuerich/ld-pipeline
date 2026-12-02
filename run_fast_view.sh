@@ -131,9 +131,8 @@ trap cleanup EXIT
 # broken signal is not picked up again by the next run.
 mkdir -p "$START_SIGNAL_FOLDER/done"
 mv "$startSignal" "$START_SIGNAL_FOLDER/done/"
-echo "Started: $(date -u +%FT%TZ)" >&1001
 
-[ -n "${VIEW_IDS[*]:-}" ] || { echo "No view-ids found in '$startSignal'" >&2; exit 3; }
+[ -n "${VIEW_IDS[*]:-}" ] || { debug "No view-ids found in '$startSignal'"; exit 0; }
 
 PREVIEW_VIEW_IDS=("${VIEW_IDS[@]/%/$PREVIEW_ID_SUFFIX}")
 
