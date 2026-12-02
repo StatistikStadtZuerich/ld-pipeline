@@ -114,8 +114,8 @@ NOTIFY_ARGS=(
 
 function cleanup() {
   local rc=$?
-  [ -z "${LOCK_FILE:-}" ] || rm -rf "$LOCK_FILE"
-  [ -z "${FUSEKI_WORK_DIR:-}" ] || rm -rf "$FUSEKI_WORK_DIR"
+  [ -z "${LOCK_FILE:-}" ] || rm -rf "$LOCK_FILE" || true
+  [ -z "${FUSEKI_WORK_DIR:-}" ] || rm -rf "$FUSEKI_WORK_DIR" || true
   if [ -f "$_runFile" ]; then
     if [ "$rc" -eq 0 ]; then
       echo "Completed: $(date -u +%FT%TZ)" >>"$_runFile"
@@ -253,19 +253,17 @@ CONTAINER_RUN_ARGS=(
   run --rm
   --network none
   --hostname localhost
-  --user "$(id -u):$(id -g)"
+  -v "$FAST_VIEW_INDEX_LOC:/index:Z"
+  -v "$FAST_VIEW_CSV:/out:Z"
 )
 # Podman needs some extra things
 if [[ "$CONTAINER_ENGINE" == "podman" ]]; then
   CONTAINER_RUN_ARGS+=(
-    --userns=keep-id
-    -v "$FAST_VIEW_INDEX_LOC:/index:z,U"
-    -v "$FAST_VIEW_CSV:/out:z,U"
+    --user 0:0
   )
 else
   CONTAINER_RUN_ARGS+=(
-    -v "$FAST_VIEW_INDEX_LOC:/index:z"
-    -v "$FAST_VIEW_CSV:/out:z"
+    --user "$(id -u):$(id -g)"
   )
 fi
 
@@ -275,11 +273,6 @@ fi
     --endpoint /index \
     --output-dir /out \
     "${PREVIEW_VIEW_IDS[@]}"
-
-if [[ "$CONTAINER_ENGINE" == "podman" ]]; then
-  "$CONTAINER_ENGINE" unshare chown -R 0:0 "$FAST_VIEW_INDEX_LOC"
-  "$CONTAINER_ENGINE" unshare chown -R 0:0 "$FAST_VIEW_CSV"
-fi
 
 mkdir -p "$CSV_OUTPUT_DIR"
 cp "$FAST_VIEW_CSV"/*.csv "$CSV_OUTPUT_DIR"
