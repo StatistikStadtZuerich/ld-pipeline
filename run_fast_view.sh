@@ -244,21 +244,29 @@ fi
 debug "Pulling $SSZ_VIEW_CSV_IMAGE"
 "$CONTAINER_ENGINE" pull "$SSZ_VIEW_CSV_IMAGE"
 
-mkdir -p "$CSV_OUTPUT_DIR"
 
 debug "Generating CSVs for ${PREVIEW_VIEW_IDS[*]} into $CSV_OUTPUT_DIR"
+FAST_VIEW_CSV="$FUSEKI_WORK_DIR/csv"
+mkdir -p "$FAST_VIEW_CSV"
 # Common args for all engines
 CONTAINER_RUN_ARGS=(
   run --rm
   --network none
   --hostname localhost
   --user "$(id -u):$(id -g)"
-  -v "$FAST_VIEW_INDEX_LOC:/index:z"
-  -v "$CSV_OUTPUT_DIR:/out:z"
 )
 # Podman needs some extra things
 if [[ "$CONTAINER_ENGINE" == "podman" ]]; then
-  CONTAINER_RUN_ARGS+=(--userns=keep-id)
+  CONTAINER_RUN_ARGS+=(
+    --userns=keep-id
+    -v "$FAST_VIEW_INDEX_LOC:/index:z,U"
+    -v "$FAST_VIEW_CSV:/out:z,U"
+  )
+else
+  CONTAINER_RUN_ARGS+=(
+    -v "$FAST_VIEW_INDEX_LOC:/index:z"
+    -v "$FAST_VIEW_CSV:/out:z"
+  )
 fi
 
 "$CONTAINER_ENGINE" "${CONTAINER_RUN_ARGS[@]}" \
@@ -268,6 +276,13 @@ fi
     --output-dir /out \
     "${PREVIEW_VIEW_IDS[@]}"
 
+if [[ "$CONTAINER_ENGINE" == "podman" ]]; then
+  "$CONTAINER_ENGINE" unshare chown -R 0:0 "$FAST_VIEW_INDEX_LOC"
+  "$CONTAINER_ENGINE" unshare chown -R 0:0 "$FAST_VIEW_CSV"
+fi
+
+mkdir -p "$CSV_OUTPUT_DIR"
+cp "$FAST_VIEW_CSV"/*.csv "$CSV_OUTPUT_DIR"
 debug "CSVs written to $CSV_OUTPUT_DIR"
 
 "${SCRIPT_HOME:-.}/scripts/teams-notify.sh" fast_view-status --status finished --icon "🏁" --message "Fast-View finished" "${NOTIFY_ARGS[@]}"
