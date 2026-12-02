@@ -116,12 +116,19 @@ function cleanup() {
   local rc=$?
   [ -z "${LOCK_FILE:-}" ] || rm -rf "$LOCK_FILE"
   [ -z "${FUSEKI_WORK_DIR:-}" ] || rm -rf "$FUSEKI_WORK_DIR"
-  if [ "$rc" -ne 0 ] && [ -f "$_runFile" ]; then
-    echo "Failed: $(date -u +%FT%TZ) (exit $rc)" >>"$_runFile" || true
-    mv -f "$_runFile" "$START_SIGNAL_FOLDER/${_failed_signal_prefix}${RUN_ID}.txt" || true
+  if [ -f "$_runFile" ]; then
+    if [ "$rc" -eq 0 ]; then
+      echo "Completed: $(date -u +%FT%TZ)" >>"$_runFile"
+      mv -f "$_runFile" "$START_SIGNAL_FOLDER/${_done_signal_prefix}${RUN_ID}.txt" || true
+    else
+      echo "Failed: $(date -u +%FT%TZ) (exit $rc)" >>"$_runFile" || true
+      mv -f "$_runFile" "$START_SIGNAL_FOLDER/${_failed_signal_prefix}${RUN_ID}.txt" || true
+    fi
+  fi
+  if [ "$rc" -ne 0 ]; then
     # In the trap, so every failing step is reported - not just run_fast_view.py.
     "${SCRIPT_HOME:-.}/scripts/teams-notify.sh" fast_view-status --status failed \
-      --icon "🚨" --message "Fast-View failed: $rc" "${NOTIFY_ARGS[@]}" || true
+        --icon "🚨" --message "Fast-View failed: $rc" "${NOTIFY_ARGS[@]}" || true
   fi
   exit "$rc"
 }
@@ -263,7 +270,5 @@ fi
 
 debug "CSVs written to $CSV_OUTPUT_DIR"
 
-echo "Completed: $(date -u +%FT%TZ)" >>"$_runFile"
-mv -f "$_runFile" "$START_SIGNAL_FOLDER/${_done_signal_prefix}${RUN_ID}.txt"
 "${SCRIPT_HOME:-.}/scripts/teams-notify.sh" fast_view-status --status finished --icon "🏁" --message "Fast-View finished" "${NOTIFY_ARGS[@]}"
 debug "Pipeline run $RUN_ID completed."
