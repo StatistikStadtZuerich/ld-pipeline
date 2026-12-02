@@ -65,6 +65,8 @@ loadViewIDs() {
 startSignal="$(findStartSignal)"
 [ -z "$startSignal" ] && { debug "No start-signal found in '$(readlink -f "$START_SIGNAL_FOLDER")'"; exit 0; }
 [ -r "$startSignal" ] || { debug "Could not read start-signal '$startSignal'"; exit 1; }
+runningSignal="$(findRunningSignal)"
+[ -z "$runningSignal" ] || { debug "Detected running pipeline: '$runningSignal'; STOP"; exit 0; }
 
 # Check again that we're alone
 LOCK_FILE="$START_SIGNAL_FOLDER/$(basename "$SCRIPT" ".sh").lock"
@@ -73,8 +75,6 @@ if ! ( set -o noclobber; echo $$ > "$LOCK_FILE" ) 2>/dev/null; then
     exit 1
 fi
 trap 'rm -f "$LOCK_FILE"' EXIT
-runningSignal="$(findRunningSignal)"
-[ -z "$runningSignal" ] || { debug "Detected running pipeline: '$runningSignal'; STOP"; exit 0; }
 
 exec 999<"$SCRIPT_HOME"
 
