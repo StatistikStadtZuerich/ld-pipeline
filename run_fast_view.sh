@@ -122,9 +122,12 @@ function cleanup() {
       mv -f "$_runFile" "$START_SIGNAL_FOLDER/${_done_signal_prefix}${RUN_ID}.txt" || true
     else
       echo "Failed: $(date -u +%FT%TZ) (exit $rc)" >>"$_runFile" || true
-      mv -f "$_runFile" "$START_SIGNAL_FOLDER/${_failed_signal_prefix}${RUN_ID}.txt" || true
+      mkdir -p "$START_SIGNAL_FOLDER/failed" || true
+      mv -f "$_runFile" "$START_SIGNAL_FOLDER/failed/${_failed_signal_prefix}${RUN_ID}.txt" || true
     fi
   fi
+  # Keep only the latest signal files (see scripts/rotate_signals.sh)
+  "${SCRIPT_HOME:-.}/scripts/rotate_signals.sh" "$START_SIGNAL_FOLDER" || true
   if [ "$rc" -ne 0 ]; then
     # In the trap, so every failing step is reported - not just run_fast_view.py.
     "${SCRIPT_HOME:-.}/scripts/teams-notify.sh" fast_view-status --status failed \
