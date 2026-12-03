@@ -175,5 +175,7 @@ $(tail -n10 "$_log_file")
 
 echo "Completed: $(date -u +%FT%TZ)" >>"$_runFile"
 mv -f "$_runFile" "$START_SIGNAL_FOLDER/${_done_signal_prefix}${RUN_ID}.txt"
+# Keep only the latest signal files (see scripts/rotate_signals.sh)
+"${SCRIPT_HOME:-.}/scripts/rotate_signals.sh" "$START_SIGNAL_FOLDER" || debug "Could not rotate the signal files"
 "${SCRIPT_HOME:-.}/scripts/teams-notify.sh" pipeline-status --status finished --icon "🏁" "${NOTIFY_ARGS[@]}"
 debug "Pipeline run $RUN_ID completed."
