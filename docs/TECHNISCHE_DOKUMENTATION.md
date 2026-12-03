@@ -113,6 +113,7 @@ ssz-lod-pipeline/
 ├── static/static.ttl        # Statische Triples (Vokabular/Präfixe/Organisation)
 ├── scripts/                 # Fuseki-Index-Skripte, Teams-Notify
 │   ├── create_start_signal.sh  #   Legt manuell ein Start_pipeline_*- oder Start_fastview_*-Signal an
+│   ├── rotate_signals.sh       #   Behält im Signal-Ordner je die letzten 10 Start-/Finished-/Failed-Signale
 │   ├── teams-notify.sh         #   Sendet Teams-Webhook-Benachrichtigungen
 │   └── msteams/*.json          #   Nachrichten-Vorlagen (pipeline-status, pipeline-error, index-created)
 ├── create_fuseki_index.sh   # Baut Fuseki-Index aus den Output-Dateien
@@ -531,7 +532,8 @@ und führt nacheinander aus:
    CSV unter `$DROPZONE_DIR/csv/<RUN_ID>/`.
 
 Der Lauf nutzt dieselbe Signal-Mechanik wie `run_pipeline.sh` (`Running_fastview_*`,
-`Finished_fastview_*`, `Failed_fastview_*`, Verschieben des Start-Signals nach `done/`)
+`Finished_fastview_*`, `Failed_fastview_*` in `failed/`, Verschieben des Start-Signals nach
+`done/`; siehe „Signal-Ordner (Trigger-Dateien) & Aufbewahrung“ weiter unten)
 und sperrt über `flock` gegen parallele Läufe. Der temporäre Index wird beim Beenden
 wieder abgeräumt; er dient nur der CSV-Erzeugung und wird nicht in die Dropzone kopiert.
 
@@ -557,6 +559,56 @@ Die Skripte `create_fuseki_index.sh` / `run_fuseki_index.sh` bauen aus den erzeu
 `run_fuseki_index.sh` ist der Signal-Wächter, der ein von `run_pipeline.py` geschriebenes Start-Signal erkennt und `create_fuseki_index.sh` aufruft.
 `run_pipeline.sh` ist der Signal-Wächter für den geplanten Pipeline-Betrieb (Cron/Timer),
 `run_fast_view.sh` der entsprechende Wächter für Fast-View-Signale.
+
+**Signal-Ordner (Trigger-Dateien) & Aufbewahrung**
+
+Pipeline und Fast-View werden über Trigger-Dateien im Signal-Ordner der jeweiligen
+Umgebung gesteuert (`start_signal_folder` in `config.ini` bzw. `$START_SIGNAL_FOLDER` in
+den Shell-Skripten):
+
+| Umgebung | Windows-Share | Server-Pfad |
+|---|---|---|
+| DEV | `\\szh.loc\ssz\applikationen\HDB_Dropzone\DEV\Pipeline` | `/home/lod_pipeline/hdb_dropzone/DEV/Pipeline` |
+| INT | `\\szh.loc\ssz\applikationen\HDB_Dropzone\INT\Pipeline` | `/home/lod_pipeline/hdb_dropzone/INT/Pipeline` |
+| PROD | `\\szh.loc\ssz\applikationen\HDB_Dropzone\PROD\Pipeline` | `/home/lod_pipeline/hdb_dropzone/PROD/Pipeline` |
+
+Lebenszyklus eines Signals (`<RUN_ID>` = Teil des Dateinamens nach dem Präfix):
+
+| Phase | Pipeline (`run_pipeline.sh`) | Fast-View (`run_fast_view.sh`) |
+|---|---|---|
+| Angefordert | `Pipeline/Start_pipeline_<RUN_ID>.txt` | `Pipeline/Start_fastview_<RUN_ID>.txt` |
+| Läuft | `Pipeline/Running_pipeline_<RUN_ID>.txt`, Start-Signal nach `done/` verschoben | `Pipeline/Running_fastview_<RUN_ID>.txt`, Start-Signal nach `done/` verschoben |
+| Erfolgreich | `Pipeline/Finished_pipeline_<RUN_ID>.txt` | `Pipeline/Finished_fastview_<RUN_ID>.txt` |
+| Fehlgeschlagen | `Pipeline/Running_pipeline_<RUN_ID>.txt` bleibt liegen¹ | `Pipeline/failed/Failed_fastview_<RUN_ID>.txt` |
+
+¹ Solange ein `Running_pipeline_*`-Signal existiert, startet keine weitere Pipeline. Nach
+Analyse des Fehlers (Teams-Meldung, Log `$DROPZONE_DIR/logs/pipeline_<env>_<RUN_ID>.log`)
+muss es von Hand gelöscht werden. Einen `failed/`-Eintrag gibt es nur für den Fast-View.
+
+Damit im Ordner nur der aktuelle Stand sichtbar ist, behält `scripts/rotate_signals.sh`
+je Art nur die **letzten 10** Dateien und löscht ältere:
+
+| Ordner | Was liegen bleibt |
+|---|---|
+| `Pipeline/` | offene `Start_*`- und `Running_*`-Signale (werden nie gelöscht), die letzten 10 `Finished_pipeline_*` und die letzten 10 `Finished_fastview_*` |
+| `Pipeline/done/` | die letzten 10 `Start_pipeline_*` und die letzten 10 `Start_fastview_*` |
+| `Pipeline/failed/` | die letzten 10 `Failed_fastview_*` |
+
+- „Die letzten“ richtet sich nach der **Änderungszeit** der Datei (= Zeitpunkt von Start
+  bzw. Abschluss des Laufs), nicht nach dem Dateinamen – es sind mehrere Namensschemata für
+  die Run-ID im Umlauf (z.B. `2026-12-02-10-00-00` und `20261202T100000`).
+- Andere Dateien im Ordner (z.B. `pipeline_start.bat`, `*.lock`) werden nicht angefasst.
+- Liegt ein `Failed_fastview_*` im Pipeline-Ordner (z.B. aus der Zeit vor dieser Regel),
+  verschiebt `rotate_signals.sh` es nach `failed/`.
+- `rotate_signals.sh` wird aufgerufen
+  - von `run_fast_view.sh` am Ende jedes Laufs (Erfolg und Fehler),
+  - von `run_pipeline.sh` nach einem erfolgreichen Lauf,
+  - von `cleanup.sh` bei jedem Lauf (Cron) – räumt auch nach fehlgeschlagenen Läufen auf.
+- Ein Fehler beim Aufräumen bricht keinen Lauf ab. Gelöschte Dateien werden in der Ausgabe
+  des aufrufenden Skripts protokolliert: `[rotate_signals] Removed <n> old '<Muster>' file(s) from '<Ordner>'`.
+- Die Anzahl lässt sich über die Umgebungsvariable `KEEP_SIGNALS` ändern (Standard `10`).
+  Manueller Aufruf auf dem Server:
+  `scripts/rotate_signals.sh /home/lod_pipeline/hdb_dropzone/INT/Pipeline`
 
 ---
 
