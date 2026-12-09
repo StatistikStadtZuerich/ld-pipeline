@@ -114,8 +114,8 @@ NOTIFY_ARGS=(
 
 function cleanup() {
   local rc=$?
-  [ -z "${LOCK_FILE:-}" ] || rm -rf "$LOCK_FILE"
-  [ -z "${FUSEKI_WORK_DIR:-}" ] || rm -rf "$FUSEKI_WORK_DIR"
+  [ -z "${LOCK_FILE:-}" ] || rm -rf "$LOCK_FILE" || true
+  [ -z "${FUSEKI_WORK_DIR:-}" ] || rm -rf "$FUSEKI_WORK_DIR" || true
   if [ -f "$_runFile" ]; then
     if [ "$rc" -eq 0 ]; then
       echo "Completed: $(date -u +%FT%TZ)" >>"$_runFile"
@@ -244,21 +244,27 @@ fi
 debug "Pulling $SSZ_VIEW_CSV_IMAGE"
 "$CONTAINER_ENGINE" pull "$SSZ_VIEW_CSV_IMAGE"
 
-mkdir -p "$CSV_OUTPUT_DIR"
 
 debug "Generating CSVs for ${PREVIEW_VIEW_IDS[*]} into $CSV_OUTPUT_DIR"
+FAST_VIEW_CSV="$FUSEKI_WORK_DIR/csv"
+mkdir -p "$FAST_VIEW_CSV"
 # Common args for all engines
 CONTAINER_RUN_ARGS=(
   run --rm
   --network none
   --hostname localhost
-  --user "$(id -u):$(id -g)"
-  -v "$FAST_VIEW_INDEX_LOC:/index:z"
-  -v "$CSV_OUTPUT_DIR:/out:z"
+  -v "$FAST_VIEW_INDEX_LOC:/index:Z"
+  -v "$FAST_VIEW_CSV:/out:Z"
 )
 # Podman needs some extra things
 if [[ "$CONTAINER_ENGINE" == "podman" ]]; then
-  CONTAINER_RUN_ARGS+=(--userns=keep-id)
+  CONTAINER_RUN_ARGS+=(
+    --user 0:0
+  )
+else
+  CONTAINER_RUN_ARGS+=(
+    --user "$(id -u):$(id -g)"
+  )
 fi
 
 "$CONTAINER_ENGINE" "${CONTAINER_RUN_ARGS[@]}" \
@@ -268,6 +274,8 @@ fi
     --output-dir /out \
     "${PREVIEW_VIEW_IDS[@]}"
 
+mkdir -p "$CSV_OUTPUT_DIR"
+cp "$FAST_VIEW_CSV"/*.csv "$CSV_OUTPUT_DIR"
 debug "CSVs written to $CSV_OUTPUT_DIR"
 
 "${SCRIPT_HOME:-.}/scripts/teams-notify.sh" fast_view-status --status finished --icon "🏁" --message "Fast-View finished" "${NOTIFY_ARGS[@]}"
