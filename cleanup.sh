@@ -42,7 +42,7 @@ function cleanup_files() {
 
     local files
     files=$(ls -1t "${dir%/}"/$pattern 2>/dev/null || true)
-    
+
     if [ -n "$files" ]; then
         # Skip the newest <keep_count> files
         echo "$files" | tail -n +"$((keep_count + 1))" | while read -r file; do
