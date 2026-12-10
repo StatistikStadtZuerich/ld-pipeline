@@ -37,12 +37,12 @@ function cleanup_files() {
       return 1
     elif [ ! -d "$dir" ]; then
       echo "Directory not found: '$dir'" >&2
-      return 1
+      return 0
     fi
 
     local files
-    files=$(ls -1t "$dir"/$pattern 2>/dev/null || true)
-    
+    files=$(ls -1t "${dir%/}"/$pattern 2>/dev/null || true)
+
     if [ -n "$files" ]; then
         # Skip the newest <keep_count> files
         echo "$files" | tail -n +"$((keep_count + 1))" | while read -r file; do
@@ -54,37 +54,45 @@ function cleanup_files() {
 }
 
 # 1) Lösche alle regulären Dateien im Ordner $DONE_DIR, die älter als 24 h sind
-find "$DONE_DIR" -type f -mmin +1440 -delete
+if [ -d "$DONE_DIR" ]; then
+    find "$DONE_DIR" -type f -mmin +1440 -delete
+fi
 
 # 2) Lösche in $FUSEKI_INDEX_DIR nur Dateien/Ordner,
 #    die älter als 1 Tag sind, aber nicht den Symlink "current"
 #    und nicht dessen Zielverzeichnis.
 
-SYMLINK_PATH="$FUSEKI_INDEX_DIR/current"
-if [ -L "$SYMLINK_PATH" ]; then
-    TARGET_DIR=$(readlink -f "$SYMLINK_PATH")
-else
-    TARGET_DIR=""
+if [ -d "$FUSEKI_INDEX_DIR" ]; then
+    SYMLINK_PATH="$FUSEKI_INDEX_DIR/current"
+    if [ -L "$SYMLINK_PATH" ]; then
+        TARGET_DIR=$(readlink -f "$SYMLINK_PATH")
+    else
+        TARGET_DIR=""
+    fi
+
+    for ITEM in "$FUSEKI_INDEX_DIR"/*; do
+        # Überspringen, wenn es sich um den Symlink oder sein Zielverzeichnis handelt
+        if [ "$ITEM" = "$SYMLINK_PATH" ] || [ "$ITEM" = "$TARGET_DIR" ]; then
+            continue
+        fi
+
+        if find "$ITEM" -prune -mmin +1440 | grep -q .; then
+            rm -rf "$ITEM"
+        fi
+    done
 fi
-
-for ITEM in "$FUSEKI_INDEX_DIR"/*; do
-    # Überspringen, wenn es sich um den Symlink oder sein Zielverzeichnis handelt
-    if [ "$ITEM" = "$SYMLINK_PATH" ] || [ "$ITEM" = "$TARGET_DIR" ]; then
-        continue
-    fi
-
-    if find "$ITEM" -prune -mmin +1440 | grep -q .; then
-        rm -rf "$ITEM"
-    fi
-done
 
 # 3) Lösche alle *.tar.gz Dateien in $PIPELINE_DATA_DIR, die älter als 30 Tage sind
 #    behalte die 5 neuesten aber immer, egal wie alt sie sind.
-cleanup_files "$PIPELINE_DATA_DIR" "*.tar.gz" 30 5
+cleanup_files "$PIPELINE_DATA_DIR" "${ENV_NAME}_*.tar.gz" 30 5
+cleanup_files "$PIPELINE_DATA_DIR" "embargoed_${ENV_NAME}_*.tar.gz" 30 5
 # 4) Cleanup der alten Log-Files (in $LOG_DIR)
 #    Alter: 30 Tage, die letzten 7 immer, egal wie alt sie sind.
 cleanup_files "$LOGS_DIR" "pipeline_${ENV_NAME}_*.log" 30 7
 cleanup_files "$LOGS_DIR" "fuseki_index_${ENV_NAME}_*.log" 30 7
+cleanup_files "$LOGS_DIR" "fast_view_${ENV_NAME}_*.log" 30 7
 #    Alter: 7 Tage, die letzte Version immer.
-cleanup_files "$LOGS_DIR" "cronjob_pipe*.log" 7 1
-cleanup_files "$LOGS_DIR" "cronjob_fuseki*.log" 7 1
+cleanup_files "$LOGS_DIR" "cronjob_pipeline_*.log" 7 1
+cleanup_files "$LOGS_DIR" "cronjob_fuseki_*.log" 7 1
+cleanup_files "$LOGS_DIR" "cronjob_fast_view_*.log" 7 1
+cleanup_files "$LOGS_DIR" "cleanup*.log" 7 1

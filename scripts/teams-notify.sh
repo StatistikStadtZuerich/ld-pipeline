@@ -61,10 +61,24 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+# Make sure the proxy-settings are loaded
+if [ -z "${http_proxy:-}" ] && [ -f /etc/profile.d/proxy.sh ]; then
+    source /etc/profile.d/proxy.sh
+fi
+
 # Construct jq filter to replace variables
 # shellcheck disable=SC2016
 FILTER_EXPR='walk(if type == "string" then reduce ($ARGS.named | keys_unsorted[]) as $k (.; gsub("\\$" + $k + "|\\$\\{" + $k + "\\}"; $ARGS.named[$k])) else . end)'
 
 PAYLOAD="$(jq "${JQ_ARGS[@]}" "$FILTER_EXPR" "$TEMPLATE")"
 
-curl -s -X POST -H "Content-Type: application/json" -d "$PAYLOAD" "$TEAMS_HOOK_URL"
+body_file=$(mktemp)
+http_code=$(curl -sS -o "$body_file" -w "%{http_code}" -X POST -H "Content-Type: application/json" -d "$PAYLOAD" "$TEAMS_HOOK_URL")
+if [ "$http_code" -ge 400 ]; then
+  echo "Sending Teams-Notification failed with HTTP-$http_code:" >&2
+  echo "##################" >&2
+  cat "$body_file" >&2
+  echo "##################" >&2
+  # Do not exit with an error-code
+fi
+rm -f "$body_file"

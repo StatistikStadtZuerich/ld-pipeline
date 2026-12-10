@@ -1,8 +1,9 @@
-from typing import Dict, Any
+from typing import Any
 
 from pipeline.base import Environment, Step
-from .templating import Templating
-from .templating_optimized import TemplatingOptimized, GroupedTemplatingOptimized
+
+from .templating import OutputType, Templating
+from .templating_optimized import GroupedTemplatingOptimized, TemplatingOptimized
 from .upload_to_fuseki import UploadToFuseki
 from .upload_to_fuseki_optimized import UploadToFusekiOptimized
 
@@ -16,8 +17,9 @@ def create_templating(
     template_filename: str,
     output_filename: str,
     view_or_table_name: str,
+    output_type: OutputType,
     sql_filepath: str | None = None,
-    options: Dict[str, Any] | None = None,
+    options: dict[str, Any] | None = None,
 ) -> Step:
     options = options or {}
 
@@ -26,6 +28,7 @@ def create_templating(
             template_filename,
             output_filename,
             view_or_table_name,
+            output_type,
             sql_filepath,
             options,
         )
@@ -34,6 +37,7 @@ def create_templating(
             template_filename,
             output_filename,
             view_or_table_name,
+            output_type,
             sql_filepath,
             options,
         )
@@ -42,6 +46,7 @@ def create_templating(
             template_filename,
             output_filename,
             view_or_table_name,
+            output_type,
             sql_filepath,
             options,
         )

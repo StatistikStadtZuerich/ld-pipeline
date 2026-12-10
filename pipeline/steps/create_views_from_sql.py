@@ -1,12 +1,13 @@
 import time
-from typing import List
 
 from database import BaseSQLStep
+
 from ..base import Environment
+from ..base.utils import format_duration
 
 
 class CreateViewsFromSQL(BaseSQLStep):
-    def __init__(self, sql_folder: List[str]):
+    def __init__(self, sql_folder: list[str]):
         super().__init__(sql_folder)
 
     def run(self, environment: Environment):
@@ -15,24 +16,26 @@ class CreateViewsFromSQL(BaseSQLStep):
 
         try:
             self._execute_sql_files(environment)
-        except Exception as e:
-            self.logger.error(f"Error while creating views: {e}")
+        except Exception:
+            self.logger.exception("Error while creating views")
             raise
 
         end_time = time.time()
         execution_time = end_time - start_time
         self.logger.info(
-            f"Execution time for creating views: {execution_time:.2f} seconds"
+            f"Execution time for creating views: {format_duration(execution_time)}"
         )
 
     def _execute_sql_files(self, environment: Environment):
-        with environment.get_db_connection() as connection:
-            with connection.cursor() as cursor:
-                # Alle SQL-Dateien im Ordner durchgehen
-                for sql_file in self._get_sql_files():
-                    self._execute_sql_file(sql_file, cursor, environment)
+        with (
+            environment.get_db_connection() as connection,
+            connection.cursor() as cursor,
+        ):
+            # Alle SQL-Dateien im Ordner durchgehen
+            for sql_file in self._get_sql_files():
+                self._execute_sql_file(sql_file, cursor, environment)
 
-                connection.commit()
+            connection.commit()
 
     def _execute_sql_file(self, sql_file, cursor, environment: Environment):
         self.logger.debug(f"Executing SQL file: {sql_file}")
@@ -61,6 +64,6 @@ class CreateViewsFromSQL(BaseSQLStep):
                 if batch.strip():  # Nur ausführen, wenn nicht leer
                     cursor.execute(batch)
             self.logger.info(f"{sql_file} executed successfully.")
-        except Exception as e:
-            self.logger.error(f"Failed to execute {sql_file}: {e}")
+        except Exception:
+            self.logger.exception(f"Failed to execute {sql_file}")
             raise

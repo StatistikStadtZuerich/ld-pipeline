@@ -1,8 +1,8 @@
 import os
 import shutil
-from unittest.mock import Mock, MagicMock
+from unittest.mock import MagicMock, Mock
 
-from pipeline.base import Environment, Env
+from pipeline.base import Env, Environment
 from pipeline.steps.ldview import LdViewBuilder, LdViewSerializer
 from tests.unit.utils import TestUtils
 
@@ -31,7 +31,7 @@ class TestLdViews:
             "dataquality": None,
         }
 
-    def _mock_database_query(self, query_name, view_id):
+    def _mock_database_query(self, connection, query_name, view_id):
         if query_name == "view_vb_view":
             return [
                 self._mock_view_props("WIR100OD100A"),
@@ -102,6 +102,7 @@ class TestLdViews:
                 "template_path": TestUtils.abs_path("../../pipeline/templates"),
             }[arg]
         )
+        env.get_db_connection = MagicMock()
 
         try:
             view_builder = LdViewBuilder(env)
@@ -115,20 +116,20 @@ class TestLdViews:
             views = view_builder.build_all()
             assert len(views) == 2
 
-            serializer = LdViewSerializer(env)
+            serializer = LdViewSerializer(env, tmp_dir)
             serializer.serialize(views[0])
             serializer.serialize(views[1])
 
-            content = open(
-                os.path.join(TestUtils.abs_path("tmp"), "ldviews/view.WIR100OD100A.ttl")
-            ).read()
-            content2 = open(
-                os.path.join(TestUtils.abs_path("tmp"), "ldviews/view.WIR100OD100B.ttl")
-            ).read()
+            content = TestUtils.gzip_read(
+                os.path.join(tmp_dir, "ldview_WIR100OD100A.ttl.gz"), "rt"
+            )
+            content2 = TestUtils.gzip_read(
+                os.path.join(tmp_dir, "ldview_WIR100OD100B.ttl.gz"), "rt"
+            )
 
-            expected_content = open(
+            expected_content = TestUtils.read_file(
                 TestUtils.abs_path("data/expected_view.WIR100OD100A.ttl")
-            ).read()
+            )
             expected_content2 = expected_content.replace("WIR100OD100A", "WIR100OD100B")
 
             TestUtils.assert_text_equals(expected_content, content, "View WIR100OD100A")

@@ -1,9 +1,10 @@
 import os
 import shutil
-from unittest.mock import Mock, MagicMock
+from unittest.mock import MagicMock, Mock
 
-from pipeline.base import Environment, Env
+from pipeline.base import Env, Environment
 from pipeline.steps import Templating
+from pipeline.steps.templating import OutputType
 from tests.unit.utils import TestUtils
 
 
@@ -30,15 +31,25 @@ def test_templating():
 
     try:
         Templating(
-            template_filename, output_filename, "view_property", sql_filepath
+            template_filename,
+            output_filename,
+            "view_property",
+            OutputType.PUBLIC,
+            sql_filepath=sql_filepath,
         ).run(env)
 
         env.get_db_connection().__enter__().query.assert_called_with(
-            open(sql_filepath).read()
+            TestUtils.read_file(sql_filepath)
         )
 
-        content = open(os.path.join(TestUtils.abs_path("tmp"), output_filename)).read()
-        expected_content = open(TestUtils.abs_path("data/expected_content.ttl")).read()
+        content = TestUtils.gzip_read(
+            os.path.join(
+                TestUtils.abs_path("tmp"), OutputType.PUBLIC, output_filename + ".gz"
+            )
+        )
+        expected_content = TestUtils.read_file(
+            TestUtils.abs_path("data/expected_content.ttl")
+        )
         assert expected_content == content
 
     finally:

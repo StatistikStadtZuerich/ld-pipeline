@@ -1,15 +1,16 @@
-import os
-import mysql.connector
 import gzip
+import os
 import re
-
 from datetime import datetime
-from urllib.parse import quote
-from rdflib import Literal
 from typing import TYPE_CHECKING
-from jinja2 import Environment as JinjaEnv, FileSystemLoader
+from urllib.parse import quote
 
-from ..interfaces.services import TemplateEngine, DbConnection, CompressionEngine
+import mysql.connector
+from jinja2 import Environment as JinjaEnv
+from jinja2 import FileSystemLoader
+from rdflib import Literal
+
+from ..interfaces.services import CompressionEngine, DbConnection, TemplateEngine
 
 if TYPE_CHECKING:
     from .environment import Environment
@@ -24,11 +25,12 @@ class MySQLDbConnection(DbConnection):
         """
         Executes sql query and returns cursor.
         """
-        self._cursor.execute(sql_query)
-        return self._cursor
+        cursor = self.cursor()
+        cursor.execute(sql_query)
+        return cursor
 
     def cursor(self):
-        return self._cursor
+        return self._connection.cursor(dictionary=True)
 
     def commit(self):
         self._connection.commit()
@@ -47,7 +49,6 @@ class MySQLDbConnection(DbConnection):
         self.logger.info(
             f"Database connection to {self._config.get('db_host')}:{self._config.get('db_port', fallback=3306)}/{self._config.get('db_dbname')} established..."
         )
-        self._cursor = self._connection.cursor(dictionary=True)
         return self
 
     def __exit__(self, *exc_details):
@@ -62,7 +63,8 @@ class JinjaTemplateEngine(TemplateEngine):
         self,
         environment: "Environment",
         template_filename: str,
-        output_filepath: str = None,
+        output_filepath: str | None = None,
+        compress: bool = False,
     ):
         super().__init__()
 
@@ -82,7 +84,7 @@ class JinjaTemplateEngine(TemplateEngine):
         def uri_encode_filter(value) -> str:
             value = str(value)
             value = remove_umlauts(value)
-            value = re.sub(r"[^A-Za-z0-9-]", "", value)
+            value = re.sub(r"[^A-Za-z0-9_-]", "", value)
             return quote(value)
 
         def literal_encode_filter(value) -> str:
@@ -100,12 +102,18 @@ class JinjaTemplateEngine(TemplateEngine):
 
         def is_valid_date(date_string):
             try:
-                datetime.strptime(date_string, "%Y-%m-%d")
+                datetime.strptime(date_string, "%Y-%m-%d")  # noqa: DTZ007
                 return True
-            except Exception:
+            except Exception:  # noqa: BLE001
                 return False
 
         self._output_filepath = output_filepath
+        if (
+            self._output_filepath
+            and compress
+            and not self._output_filepath.endswith(".gz")
+        ):
+            self._output_filepath += ".gz"
         self._output_file = None
         self._env = JinjaEnv(
             loader=FileSystemLoader(environment.config.get("template_path")),
@@ -121,16 +129,16 @@ class JinjaTemplateEngine(TemplateEngine):
     def get_template(self):
         return self._template
 
-    def render(self, data):
+    def render(self, data) -> str:
         return self._template.render(data)
 
-    def template(self, data):
+    def template(self, data) -> None:
         content = self.render(data)
         try:
             self._ensure_output_file()
             self._output_file.write(content + "\n")
         except Exception as e:
-            self.logger.error("Caught:", e)
+            self.logger.exception("Caught an Exception", exc_info=e)
             raise
 
     def _ensure_output_file(self):
@@ -138,9 +146,14 @@ class JinjaTemplateEngine(TemplateEngine):
             raise ValueError("Output filepath is not set")
         if not self._output_file:
             os.makedirs(os.path.dirname(self._output_filepath), exist_ok=True)
-            self._output_file = open(
-                file=self._output_filepath, mode="wt", encoding="utf-8"
-            )
+            if self._output_filepath.endswith(".gz"):
+                self._output_file = gzip.open(  # noqa: SIM115
+                    self._output_filepath, mode="wt", encoding="utf-8"
+                )
+            else:
+                self._output_file = open(  # noqa: SIM115
+                    self._output_filepath, mode="wt", encoding="utf-8"
+                )
 
     def __enter__(self):
         return self

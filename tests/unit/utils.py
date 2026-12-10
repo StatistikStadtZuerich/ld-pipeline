@@ -1,4 +1,5 @@
 import difflib
+import gzip
 import os
 import re
 
@@ -11,7 +12,21 @@ class TestUtils:
         return os.path.join(os.path.dirname(__file__), rel_path)
 
     @staticmethod
-    def assert_text_equals(expected, actual, msg="", normalize=True):
+    def read_file(
+        rel_path,
+        mode="r",
+        encoding: str | None = None,
+    ):
+        with open(rel_path, mode, encoding=encoding) as f:
+            return f.read()
+
+    @staticmethod
+    def gzip_read(file_path, mode="rt", encoding: str | None = None):
+        with gzip.open(file_path, mode) as f:
+            return f.read()
+
+    @staticmethod
+    def assert_text_equals(expected: str, actual: str, msg="", normalize=True):
         def _normalize_string(string: str) -> str:
             if not normalize:
                 return string

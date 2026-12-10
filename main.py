@@ -1,27 +1,27 @@
-import typer
-from typing import Dict
 import logging
 
+import typer
+
+from database import InitPipeTables
 from pipeline import Pipeline
-from pipeline.base import Env, StepDefinition, Environment
+from pipeline.base import Env, Environment, StepDefinition
 from pipeline.steps import (
-    Copy,
     BuildInfo,
-    Compressing,
     BuildTermsetHierarchy,
-    WritePublicationStatiToHDB,
+    Compressing,
+    Copy,
     CreateViewsFromSQL,
+    WritePublicationStatiToHDB,
     create_templating,
 )
-
+from pipeline.steps.templating import OutputType
 from pipeline.steps.views import ViewsStep
-from database import InitPipeTables
 
 app = typer.Typer()
 logger = logging.getLogger(__name__)
 
 
-def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefinition]:
+def get_step_definitions(env: Environment, options=None) -> dict[str, StepDefinition]:
     if options is None:
         options = {}
     env_name = env.name
@@ -31,12 +31,17 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
         for stepDef in [
             StepDefinition(
                 "copyStatic",
-                Copy("./static/static.ttl", "static.ttl", options=options),
+                Copy(
+                    "./static/static.ttl",
+                    "static.ttl",
+                    output_type=OutputType.SHARED,
+                    options=options,
+                ),
                 "Copies static.ttl files from /static to defined output folder",
             ),
             StepDefinition(
                 "buildInfo",
-                BuildInfo(options=options),
+                BuildInfo(output_type=OutputType.SHARED, options=options),
                 "Builds the info.ttl file with the current build date and time",
             ),
             StepDefinition(
@@ -46,6 +51,7 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
                     "code.ttl.jinja",
                     "code.ttl",
                     "view_code",
+                    output_type=OutputType.SHARED,
                     options=options,
                 ),
                 "Creates triples from the view_code data with the code.ttl template",
@@ -57,6 +63,7 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
                     "cube.ttl.jinja",
                     "cube.ttl",
                     "view_cube",
+                    output_type=OutputType.SHARED,
                     options=options,
                 ),
                 "Creates triples from the view_cube data with the cube.ttl template",
@@ -68,6 +75,7 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
                     "group_code.ttl.jinja",
                     "group_code.ttl",
                     "view_group_code",
+                    output_type=OutputType.SHARED,
                     options=options,
                 ),
             ),
@@ -78,6 +86,7 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
                     "group_termset.ttl.jinja",
                     "group_termset.ttl",
                     "view_group_termset",
+                    output_type=OutputType.SHARED,
                     options=options,
                 ),
             ),
@@ -88,6 +97,7 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
                     "hierarchy.ttl.jinja",
                     "hierarchy.ttl",
                     "view_hierarchy",
+                    output_type=OutputType.SHARED,
                     options=options,
                 ),
                 "Creates triples from the view_hierarchy data with the hierarchy.ttl template",
@@ -99,6 +109,7 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
                     "measure_unit.ttl.jinja",
                     "measure_unit.ttl",
                     "view_measure_unit",
+                    output_type=OutputType.SHARED,
                     options=options,
                 ),
             ),
@@ -109,6 +120,7 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
                     "measure.ttl.jinja",
                     "measure.ttl",
                     "view_measure",
+                    output_type=OutputType.SHARED,
                     options=options,
                 ),
                 "Creates triples from the view_measure data with the measure.ttl template",
@@ -120,9 +132,22 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
                     "observation.ttl.jinja",
                     "observation.ttl",
                     "view_observation",
+                    output_type=OutputType.PUBLIC,
                     options=options,
                 ),
                 "Creates triples from the view_observation data with the observation.ttl template",
+            ),
+            StepDefinition(
+                "embargoedObservationTemplating",
+                create_templating(
+                    env,
+                    "observation.ttl.jinja",
+                    "embargoed-observation.ttl",
+                    "view_observation_embargoed",
+                    output_type=OutputType.EMBARGOED,
+                    options=options,
+                ),
+                "Creates triples from the view_observation_embargoed data with the observation.ttl template, contains observations within the SPERRFRIST",
             ),
             StepDefinition(
                 "propertyTemplating",
@@ -131,6 +156,7 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
                     "property.ttl.jinja",
                     "property.ttl",
                     "view_property",
+                    output_type=OutputType.SHARED,
                     options=options,
                 ),
                 "Creates triples from the view_property data with the property.ttl template",
@@ -142,6 +168,7 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
                     "room.ttl.jinja",
                     "room.ttl",
                     "view_room",
+                    output_type=OutputType.SHARED,
                     options=options,
                 ),
                 "Creates triples from the view_room data with the room.ttl template",
@@ -153,6 +180,7 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
                     "time.ttl.jinja",
                     "time.ttl",
                     "view_time",
+                    output_type=OutputType.SHARED,
                     options=options,
                 ),
                 "Creates triples from the view_time data with the time.ttl template",
@@ -164,6 +192,7 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
                     "time_relation_termset.ttl.jinja",
                     "time_relation_termset.ttl",
                     "view_time_termset_relation",
+                    output_type=OutputType.SHARED,
                     options=options,
                 ),
                 "Creates triples for time termset relations",
@@ -175,6 +204,7 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
                     "time_termset.ttl.jinja",
                     "time_termset.ttl",
                     "view_time_termset_relation",
+                    output_type=OutputType.SHARED,
                     options={**options, "grouped": True, "group_by": "termset_code"},
                 ),
                 "Creates triples for grouped time termset relations",
@@ -186,6 +216,7 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
                     "dimension_hierarchy.ttl.jinja",
                     "termset_dimension_hierarchy.ttl",
                     "view_dimension_hierarchy",
+                    output_type=OutputType.SHARED,
                     options=options,
                 ),
                 "Creates triples from the view_dimension_hierarchy data with the dimension_hierarchy.ttl template",
@@ -207,7 +238,7 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
             ),
             StepDefinition(
                 "generateViews",
-                ViewsStep(),
+                ViewsStep(options=options),
                 "Generate all RDF files for ld views",
             ),
             StepDefinition(
@@ -216,6 +247,7 @@ def get_step_definitions(env: Environment, options=None) -> Dict[str, StepDefini
                     "raum_hierarchy.ttl.jinja",
                     "termset_hierarchy.ttl",
                     "view_room_hierarchy",
+                    output_type=OutputType.SHARED,
                     options=options,
                 ),
                 "Creates triples from the view_room_hierarchy data with the raum_hierarchy.ttl template",

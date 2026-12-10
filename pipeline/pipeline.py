@@ -1,6 +1,7 @@
-from typing import Dict
+import time
 
-from .base import Environment, Base, StepDefinition
+from .base import Base, Environment, StepDefinition
+from .base.utils import format_duration
 
 
 class Pipeline(Base):
@@ -9,11 +10,11 @@ class Pipeline(Base):
     """
 
     def __init__(
-        self, environment: Environment, steps: Dict[str, StepDefinition] = None
+        self, environment: Environment, steps: dict[str, StepDefinition] | None = None
     ):
         """
         initializes environment for pipeline and configures logger
-        :param env: an environment
+        :param environment: an environment
         """
         super().__init__()
         self._environment = environment
@@ -23,7 +24,7 @@ class Pipeline(Base):
     def execute(self, step: str) -> None:
         _step = self._steps.get(step)
         if _step is None:
-            raise NotImplementedError("Step '%s' not found" % step)
+            raise NotImplementedError(f"Step '{step}' not found")
         self.run(_step)
 
     def run(self, *steps: StepDefinition):
@@ -42,5 +43,16 @@ class Pipeline(Base):
         self.logger.info(
             "Running step '%s' (%s)", step.name, step.step.__class__.__name__
         )
-        step.step.run(self._environment)
-        self.logger.info("Completed step '%s'", step.name)
+        started_at = time.perf_counter()
+        try:
+            step.step.run(self._environment)
+            duration = time.perf_counter() - started_at
+            self.logger.info(
+                "Completed step '%s' in %s", step.name, format_duration(duration)
+            )
+        except Exception:
+            duration = time.perf_counter() - started_at
+            self.logger.exception(
+                "Step '%s' failed after %s", step.name, format_duration(duration)
+            )
+            raise
