@@ -600,12 +600,11 @@ je Art nur die **letzten 10** Dateien und löscht ältere:
 - Andere Dateien im Ordner (z.B. `pipeline_start.bat`, `*.lock`) werden nicht angefasst.
 - Liegt ein `Failed_fastview_*` im Pipeline-Ordner (z.B. aus der Zeit vor dieser Regel),
   verschiebt `rotate_signals.sh` es nach `failed/`.
-- `rotate_signals.sh` wird aufgerufen
-  - von `run_fast_view.sh` am Ende jedes Laufs (Erfolg und Fehler),
-  - von `run_pipeline.sh` nach einem erfolgreichen Lauf,
-  - von `cleanup.sh` bei jedem Lauf (Cron) – räumt auch nach fehlgeschlagenen Läufen auf.
-- Ein Fehler beim Aufräumen bricht keinen Lauf ab. Gelöschte Dateien werden in der Ausgabe
-  des aufrufenden Skripts protokolliert: `[rotate_signals] Removed <n> old '<Muster>' file(s) from '<Ordner>'`.
+- `rotate_signals.sh` wird nur von `cleanup.sh` aufgerufen (Cron), nicht von den Runnern
+  `run_pipeline.sh`/`run_fast_view.sh`. Zwischen zwei Cleanup-Läufen können deshalb mehr als
+  10 Dateien je Art liegen; aufgeräumt wird beim nächsten Lauf von `cleanup.sh`.
+- Ein Fehler beim Aufräumen bricht `cleanup.sh` nicht ab. Gelöschte Dateien werden in der Ausgabe
+  von `cleanup.sh` protokolliert: `[rotate_signals] Removed <n> old '<Muster>' file(s) from '<Ordner>'`.
 - Die Anzahl lässt sich über die Umgebungsvariable `KEEP_SIGNALS` ändern (Standard `10`).
   Manueller Aufruf auf dem Server:
   `scripts/rotate_signals.sh /home/lod_pipeline/hdb_dropzone/INT/Pipeline`
