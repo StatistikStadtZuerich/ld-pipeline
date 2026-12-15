@@ -25,6 +25,7 @@ DROPZONE_BASE=${DROPZONE_BASE:-/home/lod_pipeline/hdb_dropzone}
 DROPZONE_DIR=${DROPZONE_DIR:-${DROPZONE_BASE%/}/${ENV_NAME_UC}}
 PIPELINE_DATA_DIR="${PIPELINE_DATA_DIR:-${DROPZONE_DIR%/}/Pipeline_Data}"
 LOGS_DIR="${LOGS_DIR:-${DROPZONE_DIR%/}/logs}"
+START_SIGNAL_FOLDER="${START_SIGNAL_FOLDER:-${DROPZONE_DIR%/}/Pipeline}"
 
 function cleanup_files() {
     local dir="$1"
@@ -96,3 +97,9 @@ cleanup_files "$LOGS_DIR" "cronjob_pipeline_*.log" 7 1
 cleanup_files "$LOGS_DIR" "cronjob_fuseki_*.log" 7 1
 cleanup_files "$LOGS_DIR" "cronjob_fast_view_*.log" 7 1
 cleanup_files "$LOGS_DIR" "cleanup*.log" 7 1
+
+# 5) Trigger-Dateien im Signal-Ordner ($START_SIGNAL_FOLDER):
+#    Failed_fastview_* nach failed/ verschieben, dann je die letzten 10
+#    Finished_* (Pipeline/), Start_* (done/) und Failed_fastview_* (failed/) behalten.
+#    Details siehe scripts/rotate_signals.sh
+"${SCRIPT_HOME}/scripts/rotate_signals.sh" "$START_SIGNAL_FOLDER" || true
