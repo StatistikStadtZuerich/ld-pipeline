@@ -48,6 +48,7 @@ class LdViewBuilder(Base):
                         "name": "Key Raum",
                         "label": "Raum",
                         "description": "Raumdimension",
+                        "skip_lookups": True,
                     },
                 ]
 
@@ -101,6 +102,12 @@ class LdViewBuilder(Base):
 
                     if dimension is not None:
                         view.dimensions.append(dimension)
+                        if dimension.join.identifier == "RAUM":
+                            view.dimensions.extend(
+                                self._create_dimensions_from_hierarchy_dict(
+                                    filter_dict, dimension.join, direct=True
+                                )
+                            )
 
                 measurement_dict_list = self._list_measurements_by_view_id(
                     db_con, view.id
@@ -395,9 +402,11 @@ class LdViewBuilder(Base):
 
         return dimension
 
-    def _create_dimensions_from_hierarchy_dict(self, hierarchy_dict, parent_dimension):
+    def _create_dimensions_from_hierarchy_dict(
+        self, hierarchy_dict, parent_dimension, direct=False
+    ):
         existing_relations = self._get_existing_hierarchy_relations()
-        has_data = (
+        has_data = not direct and (
             parent_dimension.identifier == "RAUM"
             or hierarchy_dict["termset"] in existing_relations
         )
